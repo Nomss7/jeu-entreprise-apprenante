@@ -1,0 +1,10 @@
+{
+  "name": "jeu-entreprise-apprenante",
+  "version": "1.0.0",
+  "description": "Quiz en direct sur l'entreprise apprenante : écran projeté + téléphones d'équipe, sans compte.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED",
+  "private": true
+}
