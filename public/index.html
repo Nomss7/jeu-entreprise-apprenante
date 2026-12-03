@@ -465,10 +465,11 @@ function question(){
   main.innerHTML=`<div class="wrap"><div class="qhead"><div><span class="tag" id="tag">${q.k==="vf"?"Apprenante ou pas ?":s.x2?"Question finale · points doublés":"Quel principe de Senge ?"}</span><h2>${q.q}</h2></div>
   <div class="timer" id="tm"><span id="tv">${DUR}</span></div></div>${tiles(q,false)}
   <div class="ansbar" id="ansbar"></div>
-  <div class="ctrl" style="margin-top:22px"><button id="sc">Revoir la scène</button><button class="go pulse" id="go">Lancer le chrono</button></div></div>`;
+  <div class="ctrl" style="margin-top:22px"><button id="sc">Revoir la scène</button><button class="go" id="go">Lancer le chrono maintenant</button></div></div>`;
   refresh();
   $("#sc").onclick=()=>scene();
-  later(()=>playClip(`q${st.r}`),500);
+  const g0=gen;
+  later(()=>playClip(`q${st.r}`,ok=>{if(g0===gen&&st.phase==="question")later(()=>openQ(),ok?700:2500)}),500);
   next=()=>openQ();$("#go").onclick=()=>next();
 }
 function openQ(){
