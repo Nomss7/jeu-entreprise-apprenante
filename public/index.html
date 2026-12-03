@@ -122,6 +122,17 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 @keyframes grow{from{transform:scaleY(0)}}
 .step .nmx{font-size:clamp(16px,1.7vw,21px);margin-bottom:8px}
 #conf{position:fixed;inset:0;pointer-events:none;z-index:9}
+.teamsbox{padding:16px 18px;margin-top:22px}.tbh{margin-bottom:10px;font-family:var(--ft);font-size:18px}
+.tlist{display:flex;flex-wrap:wrap;gap:8px;min-height:44px;align-items:center}
+.tchip{display:inline-flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border-radius:999px;background:color-mix(in srgb,var(--tc) 22%,var(--card2));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tc) 60%,transparent);font-weight:700;font-size:15px;animation:bump .5s}
+.tchip .dot,.chip .dot{width:9px;height:9px;border-radius:50%;background:#555}.tchip .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.tchip .x{min-height:28px;width:28px;padding:0;border-radius:50%;background:#0003;box-shadow:none;font-size:16px;line-height:1}
+.addman{display:flex;gap:8px;margin-top:14px}.addman input{flex:1;font:inherit;font-size:15px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--ink);min-height:42px}.addman button{min-height:42px;font-size:15px}
+.ansbar{flex-direction:column;align-items:center;gap:8px;font-size:18px}.ansbar b{font-family:var(--ft);font-size:24px}
+.abar{width:min(520px,90%);height:10px;border-radius:99px;background:#2a2b33;overflow:hidden}.abar div{height:100%;background:var(--gold);transition:width .4s}
+.opt .pct{position:absolute;right:16px;top:50%;translate:0 -50%;text-align:right;font-size:.95em;font-weight:800}.opt .pct small{display:block;font-size:.5em;font-weight:600;opacity:.9}
+.opt{padding-right:110px}
+.tform{display:grid;gap:12px;width:min(420px,100%)}.tform input{font:inherit;font-size:18px;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card2);color:var(--ink);min-height:54px;text-align:center}
 /* téléphone */
 body.ph #top{display:none}
 body.ph #main{padding:0;justify-content:stretch;align-items:stretch}
@@ -157,6 +168,7 @@ const URL_EQ=location.origin+"/";
 const IS_HOST=location.pathname.replace(/\/+$/,"")==="/ecran";
 const CLE=new URLSearchParams(location.search).get("cle")||"";
 const COLORS=["#3b6df2","#ec4a5d","#1fae7d","#a35de8"];
+const PAL=["#3b6df2","#ec4a5d","#1fae7d","#a35de8","#e0892b","#1aa7b8","#d64aa8","#6f7f2a","#5a5fd6","#c2563a","#2f8f5b","#8a5a3c","#3d8bd9","#b8405e","#7a62c9","#4f9e9e"];
 const SH=['<path d="M12 2.5 22.5 20.5h-21z"/>','<path d="M12 1.5 22.5 12 12 22.5 1.5 12z"/>','<circle cx="12" cy="12" r="10.5"/>','<rect x="2" y="2" width="20" height="20" rx="3"/>'];
 const shp=i=>`<svg viewBox="0 0 24 24" class="shp" aria-hidden="true">${SH[i]}</svg>`;
 const DEFAULT_NAMES=["Les Visionnaires","Les Systémiques","Les Mentors","Les Curieux"];
@@ -287,13 +299,13 @@ if(IS_HOST)host();else phone();
 
 /* =================== ÉCRAN PRINCIPAL =================== */
 function host(){
-let st={phase:"lobby",n:4,names:[...DEFAULT_NAMES],score:[0,0,0,0],r:0,g:""};
-let saved=null;try{saved=JSON.parse(localStorage.getItem("ea-jeu2")||"null")}catch(e){}
-const save=()=>{try{localStorage.setItem("ea-jeu2",JSON.stringify(st))}catch(e){}};
+const MAXT=16;
+let st={phase:"lobby",teams:[],r:0,g:"",ban:[]};
+let saved=null;try{saved=JSON.parse(localStorage.getItem("ea-jeu3")||"null")}catch(e){}
+const save=()=>{try{localStorage.setItem("ea-jeu3",JSON.stringify(st))}catch(e){}};
 let timers=[],tick=null,next=()=>{},muted=false,AC=null,music=null,gen=0;
-let room=null,roomTried=false,conn=[0,0,0,0],ans=[null,null,null,null],award=[0,0,0,0],last=[0,0,0,0],tStart=0,closed=false;
+let room=null,roomTried=false,conn={},ans={},award={},lastPts={},tStart=0,closed=false;
 const DUR=20;
-
 /* son */
 const ensureAC=()=>{AC=AC||new AudioContext();if(AC.state==="suspended")AC.resume().catch(()=>{});return AC};
 ["pointerdown","keydown"].forEach(ev=>addEventListener(ev,()=>{try{ensureAC()}catch(e){}},{capture:true}));
@@ -319,11 +331,21 @@ function preload(r){if(r>=S.length)return;if(!S[r].video)S[r].steps.forEach((_,k
 const clear=()=>{gen++;timers.forEach(clearTimeout);timers=[];clearInterval(tick);stopMusic();stopClips()};
 const later=(f,ms)=>timers.push(setTimeout(f,ms));
 
+
+/* équipes */
+const T=()=>st.teams;
+const col=t=>PAL[t.c%PAL.length];
+const okId=x=>typeof x==="string"&&/^[a-z0-9]{4,20}$/.test(x);
+const cleanName=x=>String(x||"").replace(/[\u0000-\u001f\u007f<>]/g,"").replace(/\s+/g," ").trim().slice(0,24);
+function addTeam(id,name){if(T().length>=MAXT||st.ban.includes(id))return null;const t={id,name:cleanName(name)||`Équipe ${T().length+1}`,c:T().length,score:0};T().push(t);return t}
+const activeTeams=()=>T().filter(t=>conn[t.id]);
+
 /* salle en direct */
 const live=()=>["question","open","reveal"].includes(st.phase);
-function snapshot(){const s=S[st.r],q=s.q;return{g:st.g,ph:st.phase,r:st.r,total:S.length,n:st.n,names:st.names.slice(0,st.n),sc:st.score.slice(0,st.n),
-  k:q.k,q:live()?q.q:"",o:live()?optsOf(q):[],ok:st.phase==="reveal"?q.ok:-1,left:st.phase==="open"&&!closed?Math.max(0,DUR-(Date.now()-tStart)/1000):-1,
-  aw:(st.phase==="reveal"||st.phase==="scores"||st.phase==="end")?award.slice(0,st.n):[],t:st.phase==="scene"?s.t:"",x2:!!s.x2}}
+function snapshot(){const s=S[st.r],q=s.q,rev=["reveal","scores","end"].includes(st.phase);
+  return{g:st.g,ph:st.phase,r:st.r,total:S.length,k:q.k,q:live()?q.q:"",o:live()?optsOf(q):[],ok:st.phase==="reveal"?q.ok:-1,
+  left:st.phase==="open"&&!closed?Math.max(0,DUR-(Date.now()-tStart)/1000):-1,t:st.phase==="scene"?s.t:"",x2:!!s.x2,
+  teams:T().map(t=>({id:t.id,c:t.c,sc:t.score,aw:rev?(award[t.id]||0):0}))}}
 const emitState=()=>{if(room)room.emit("state",snapshot()).catch(()=>{})};
 setInterval(emitState,1500);
 getRoom().then(r=>{room=r;roomTried=true;
@@ -331,52 +353,64 @@ getRoom().then(r=>{room=r;roomTried=true;
   drawTop();refresh();
 });
 function readPeers(peers){
-  conn=[0,0,0,0];
-  for(const p of peers){if(p.sameTab)continue;const pr=p.presence||{},t=pr.team;
-    if(!Number.isInteger(t)||t<0||t>=st.n)continue;conn[t]++;
-    if(st.phase==="open"&&!closed&&pr.g===st.g&&pr.ans&&pr.ans.r===st.r&&!ans[t]){
-      const c=pr.ans.c;if(Number.isInteger(c)&&c>=0&&c<optsOf(S[st.r].q).length){ans[t]={c,t:(Date.now()-tStart)/1000};sfx.pop()}}
+  conn={};let changed=false;
+  for(const p of peers){if(p.sameTab)continue;const pr=p.presence||{};if(!okId(pr.tid))continue;
+    let t=T().find(x=>x.id===pr.tid);
+    if(!t){t=addTeam(pr.tid,pr.tname);if(!t)continue;changed=true;sfx.pop()}
+    else if(st.phase==="lobby"&&pr.tname&&cleanName(pr.tname)&&cleanName(pr.tname)!==t.name){t.name=cleanName(pr.tname);changed=true}
+    conn[t.id]=(conn[t.id]||0)+1;
+    if(st.phase==="open"&&!closed&&pr.g===st.g&&pr.ans&&pr.ans.r===st.r&&!ans[t.id]){
+      const c=pr.ans.c;if(Number.isInteger(c)&&c>=0&&c<optsOf(S[st.r].q).length){ans[t.id]={c,t:(Date.now()-tStart)/1000};sfx.pop()}}
   }
+  if(changed){save();emitState();if(st.phase==="lobby")drawTeams()}
   refresh();
-  if(st.phase==="open"&&!closed&&st.n>0&&ans.slice(0,st.n).every(a=>a)){closed=true;clearInterval(tick);stopMusic();later(()=>reveal(),900)}
+  const act=activeTeams();
+  if(st.phase==="open"&&!closed&&act.length&&act.every(t=>ans[t.id])){closed=true;clearInterval(tick);stopMusic();later(()=>reveal(),900)}
 }
 function refresh(){
   drawTop();
-  for(let i=0;i<st.n;i++){const e=$("#pl"+i);if(e){e.className="pill"+(conn[i]?" on":"");e.textContent=!roomTried?"…":!room?"Sans téléphone":conn[i]?`${conn[i]} téléphone${conn[i]>1?"s":""} connecté${conn[i]>1?"s":""}`:"En attente"}}
-  const rs=$("#roomst");if(rs)rs.textContent=!roomTried?"Connexion à la salle…":room?"Salle ouverte : les téléphones peuvent rejoindre.":"Salle indisponible ici : vous pouvez jouer sans téléphone (réponses à voix haute).";
-  const ab=$("#ansbar");if(ab)ab.innerHTML=st.names.slice(0,st.n).map((n,i)=>`<span class="chip ${ans[i]?"done":""}"><i style="background:${COLORS[i]}">${i+1}</i>${esc(n)} ${ans[i]?"· a répondu":room&&conn[i]?"· réfléchit…":""}</span>`).join("");
+  const rs=$("#roomst");if(rs)rs.textContent=!roomTried?"Connexion…":room?"Les téléphones peuvent rejoindre la partie.":"Connexion temps réel indisponible : ajoutez les équipes à la main.";
+  const tc=$("#tcount");if(tc)tc.textContent=T().length?`${T().length} équipe${T().length>1?"s":""} inscrite${T().length>1?"s":""}`:"Aucune équipe pour l'instant";
+  document.querySelectorAll("[data-dot]").forEach(d=>d.classList.toggle("on",!!conn[d.dataset.dot]));
+  const ab=$("#ansbar");if(ab){const tot=Math.max(activeTeams().length,Object.keys(ans).length),n=Object.keys(ans).length;
+    ab.innerHTML=`<div class="abar"><div style="width:${tot?n/tot*100:0}%"></div></div><span><b>${n}</b> / ${tot} équipe${tot>1?"s":""} ${n>1?"ont":"a"} répondu</span>`}
 }
 function drawTop(bump=[]){
   if(st.phase==="lobby"){topb.hidden=true;return}
   topb.hidden=false;const s=S[st.r];
   topb.innerHTML=`<span class="rd">${st.phase==="end"?"Résultats finaux":`Manche ${st.r+1} / ${S.length}`}${s.x2&&st.phase!=="end"?"<small>points doublés</small>":""}</span>`+
-   st.names.slice(0,st.n).map((n,i)=>`<span class="chip ${bump.includes(i)?"bump":""}"><i style="background:${COLORS[i]}">${i+1}</i>${esc(n)}${room?`<span class="dot ${conn[i]?"on":""}" title="Téléphone"></span>`:""} <b>${st.score[i]}</b></span>`).join("")+
+   `<span class="chip"><span class="dot ${activeTeams().length?"on":""}"></span>${activeTeams().length} équipe${activeTeams().length>1?"s":""} connectée${activeTeams().length>1?"s":""}</span>`+
    `<button class="ghost" id="mute" aria-pressed="${!muted}">${muted?"Son coupé":"Son"}</button>`;
   $("#mute").onclick=()=>{muted=!muted;if(muted){stopMusic();stopClips()}drawTop()};
 }
 
 /* accueil */
+function drawTeams(){
+  const el=$("#tlist");if(!el)return;
+  el.innerHTML=T().map(t=>`<span class="tchip" style="--tc:${col(t)}"><span class="dot" data-dot="${t.id}"></span><span class="tn"></span><button class="x" data-del="${t.id}" aria-label="Retirer l'équipe">×</button></span>`).join("")||`<p class="hint">Les équipes apparaissent ici dès qu'elles rejoignent.</p>`;
+  el.querySelectorAll(".tchip").forEach((c,i)=>c.querySelector(".tn").textContent=T()[i].name);
+  el.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const id=b.dataset.del;st.teams=T().filter(t=>t.id!==id);if(!id.startsWith("man"))st.ban.push(id);save();emitState();drawTeams();refresh()});
+  refresh();
+}
 function lobby(){
   clear();st.phase="lobby";drawTop();emitState();
   main.innerHTML=`<div class="wrap lobby"><div>
   <p class="kick">Exposé · L'entreprise apprenante</p>
   <h1>Êtes-vous une entreprise apprenante ?</h1>
-  <p class="lead">5 scènes de bureau, 5 questions. Chaque équipe répond sur son téléphone : une bonne réponse rapporte jusqu'à 1 000 points, selon la rapidité.</p>
-  <div class="seg" role="group" aria-label="Nombre d'équipes">${[2,3,4].map(k=>`<button data-n="${k}" aria-pressed="${st.n===k}">${k} équipes</button>`).join("")}</div>
-  <div class="teams">${st.names.slice(0,st.n).map((n,i)=>`<div class="trow"><i style="background:${COLORS[i]}">${i+1}</i><input id="tn${i}" value="${esc(n)}" maxlength="22" aria-label="Nom de l'équipe ${i+1}"><span class="pill" id="pl${i}"></span></div>`).join("")}</div>
-  <div class="ctrl" style="justify-content:flex-start"><button class="go pulse" id="start">Lancer la partie</button>${saved&&!["lobby","end"].includes(saved.phase)?`<button id="resume">Reprendre (manche ${saved.r+1})</button>`:""}</div>
-  <p class="hint" style="margin-top:14px">Raccourcis : Espace = suivant · R = rejouer la scène · F = plein écran · M = son</p>
+  <p class="lead">Mettez-vous en binômes : un téléphone par binôme. 5 scènes, 5 questions, et jusqu'à 1 000 points par bonne réponse selon la rapidité.</p>
+  <div class="card teamsbox"><div class="tbh"><b id="tcount"></b></div><div class="tlist" id="tlist"></div>
+  <form class="addman" id="addman"><input id="mname" maxlength="24" placeholder="Ajouter une équipe sans téléphone" aria-label="Nom de l'équipe à ajouter"><button>Ajouter</button></form></div>
+  <div class="ctrl" style="justify-content:flex-start;margin-top:18px"><button class="go pulse" id="start">Lancer la partie</button>${saved&&!["lobby","end"].includes(saved.phase)?`<button id="resume">Reprendre (manche ${saved.r+1})</button>`:""}</div>
+  <p class="hint" style="margin-top:12px">Espace = suivant · R = rejouer la scène · F = plein écran · M = son</p>
   </div>
-  <aside class="card join"><h2>Rejoindre avec un téléphone</h2><div class="qr" id="qr">QR code…</div>
-  <ol><li>Scannez le code avec le téléphone de l'équipe</li><li>Aucun compte nécessaire</li><li>Choisissez votre équipe</li></ol>
+  <aside class="card join"><h2>Rejoindre la partie</h2><div class="qr" id="qr">QR code…</div>
+  <ol><li>Scannez le code avec le téléphone du binôme</li><li>Aucun compte nécessaire</li><li>Tapez le nom de votre équipe</li></ol>
   <p class="url">${esc(URL_EQ.replace(/^https?:\/\//,""))}</p><p class="hint" id="roomst"></p></aside></div>`;
-  const sync=()=>{st.names.slice(0,st.n).forEach((_,i)=>{const v=$("#tn"+i).value.trim();st.names[i]=v||DEFAULT_NAMES[i]})};
-  main.querySelectorAll("input").forEach(e=>e.oninput=()=>{sync();emitState()});
-  main.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{sync();st.n=+b.dataset.n;lobby()});
-  next=()=>{sync();st.score=[0,0,0,0];st.r=0;st.g=Math.random().toString(36).slice(2,10);saved=null;scene()};
+  $("#addman").onsubmit=e=>{e.preventDefault();const v=cleanName($("#mname").value);if(!v)return;addTeam("man"+Math.random().toString(36).slice(2,10),v);$("#mname").value="";save();emitState();drawTeams()};
+  next=()=>{T().forEach(t=>t.score=0);st.r=0;st.g=Math.random().toString(36).slice(2,10);saved=null;scene()};
   $("#start").onclick=()=>next();
-  if($("#resume"))$("#resume").onclick=()=>{st=saved;saved=null;scene()};
-  makeQR();refresh();
+  if($("#resume"))$("#resume").onclick=()=>{st=saved;st.ban=st.ban||[];saved=null;scene()};
+  makeQR();drawTeams();
 }
 let QRlib=null;
 function makeQR(){
@@ -386,6 +420,8 @@ function makeQR(){
   if(!QRlib){QRlib=new Promise((ok,ko)=>{const s=document.createElement("script");s.src="/qrcode.js";s.onload=ok;s.onerror=ko;document.head.appendChild(s)})}
   QRlib.then(draw,()=>{el.textContent="QR indisponible : utilisez le lien ci-dessous."});
 }
+
+
 /* scène */
 function scene(){
   clear();st.phase="scene";ans=[null,null,null,null];award=[0,0,0,0];closed=false;save();drawTop();emitState();
@@ -417,13 +453,14 @@ function scene(){
   later(()=>run(0),900);
 }
 
+
 /* question */
 function tiles(q,rev){
-  const o=optsOf(q);
-  return `<div class="opts" id="opts">${o.map((t,i)=>`<div class="opt c${i} ${i===q.ok?"ok":""}">${shp(i)}<span>${t}</span>${rev?`<span class="who">${ans.slice(0,st.n).map((a,ti)=>a&&a.c===i?`<i style="background:${COLORS[ti]}">${ti+1}</i>`:"").join("")}</span>`:""}</div>`).join("")}</div>`;
+  const o=optsOf(q),n=Object.keys(ans).length,cnt=o.map((_,i)=>Object.values(ans).filter(a=>a.c===i).length);
+  return `<div class="opts" id="opts">${o.map((t,i)=>`<div class="opt c${i} ${i===q.ok?"ok":""}">${shp(i)}<span>${t}</span>${rev&&n?`<span class="pct">${Math.round(cnt[i]/n*100)} %<small>${cnt[i]} équipe${cnt[i]>1?"s":""}</small></span>`:""}</div>`).join("")}</div>`;
 }
 function question(){
-  clear();st.phase="question";ans=[null,null,null,null];closed=false;save();drawTop();emitState();
+  clear();st.phase="question";ans={};closed=false;save();drawTop();emitState();
   const s=S[st.r],q=s.q;
   main.innerHTML=`<div class="wrap"><div class="qhead"><div><span class="tag" id="tag">${q.k==="vf"?"Apprenante ou pas ?":s.x2?"Question finale · points doublés":"Quel principe de Senge ?"}</span><h2>${q.q}</h2></div>
   <div class="timer" id="tm"><span id="tv">${DUR}</span></div></div>${tiles(q,false)}
@@ -451,53 +488,55 @@ function reveal(){
   if(st.phase==="reveal")return;
   clear();closed=true;st.phase="reveal";
   const s=S[st.r],q=s.q,mult=s.x2?2:1,last=st.r===S.length-1;
-  award=[0,1,2,3].map(i=>i<st.n&&ans[i]&&ans[i].c===q.ok?Math.round((500+500*Math.max(0,1-ans[i].t/DUR))/10)*10*mult:0);
+  award={};T().forEach(t=>{const a=ans[t.id];award[t.id]=a&&a.c===q.ok?Math.round((500+500*Math.max(0,1-a.t/DUR))/10)*10*mult:0});
   save();drawTop();emitState();
-  const anyPhone=ans.some(a=>a);
+  const good=T().filter(t=>award[t.id]).length;
   main.innerHTML=`<div class="wrap"><div class="qhead"><div><span class="tag">Bonne réponse</span><h2>${q.q}</h2></div></div>${tiles(q,true)}
   <div class="why"><div class="card note"><strong>Pourquoi ?</strong>${q.why}</div>
-  <div class="card award"><h3>${anyPhone?"Points (calculés selon la rapidité, modifiables)":"Qui a trouvé ? Cliquez les équipes"}</h3><div class="tb">${st.names.slice(0,st.n).map((n,i)=>`<button data-t="${i}" aria-pressed="${award[i]>0}"><i style="background:${COLORS[i]}"></i>${esc(n)} <em id="aw${i}">${award[i]?"+"+award[i]:"0"}</em></button>`).join("")}</div></div></div>
+  <div class="card award"><h3>${good} équipe${good>1?"s":""} sur ${T().length} ${good>1?"ont":"a"} trouvé · cliquez pour corriger</h3><div class="tb">${T().map(t=>`<button data-t="${t.id}" aria-pressed="${award[t.id]>0}"><i style="background:${col(t)}"></i><span class="tn"></span> <em id="aw${t.id}">${award[t.id]?"+"+award[t.id]:"0"}</em></button>`).join("")}</div></div></div>
   <div class="ctrl" style="margin-top:20px"><button class="go" id="go">${last?"Voir le podium":"Classement"}</button></div></div>`;
+  main.querySelectorAll("[data-t]").forEach(b=>{b.querySelector(".tn").textContent=T().find(t=>t.id===b.dataset.t).name;b.onclick=()=>toggle(b.dataset.t)});
   requestAnimationFrame(()=>{$("#opts").classList.add("rev");sfx.win();later(()=>sfx.clap(),350)});
-  main.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>toggle(+b.dataset.t));
-  next=()=>{st.score=st.score.map((v,i)=>v+(i<st.n?award[i]:0));lastPts=award.slice();if(st.r===S.length-1)end();else scores()};
+  next=()=>{lastPts={...award};T().forEach(t=>t.score+=award[t.id]||0);if(st.r===S.length-1)end();else scores()};
   $("#go").onclick=()=>next();
 }
-let lastPts=[0,0,0,0];
-function toggle(i){
-  if(st.phase!=="reveal"||i>=st.n)return;
-  const mult=S[st.r].x2?2:1;award[i]=award[i]?0:500*mult;
-  const b=main.querySelector(`[data-t="${i}"]`);b.setAttribute("aria-pressed",award[i]>0);$("#aw"+i).textContent=award[i]?"+"+award[i]:"0";
-  if(award[i])sfx.pop();emitState();
+function toggle(id){
+  if(st.phase!=="reveal")return;
+  const mult=S[st.r].x2?2:1;award[id]=award[id]?0:500*mult;
+  const b=main.querySelector(`[data-t="${id}"]`);if(!b)return;b.setAttribute("aria-pressed",award[id]>0);$("#aw"+id).textContent=award[id]?"+"+award[id]:"0";
+  if(award[id])sfx.pop();emitState();
 }
 
 /* classement */
+const ranked=()=>[...T()].sort((a,b)=>b.score-a.score);
 function scores(){
-  clear();st.phase="scores";save();drawTop(lastPts.map((v,i)=>v?i:-1));emitState();
-  const order=[...Array(st.n).keys()].sort((a,b)=>st.score[b]-st.score[a]),max=Math.max(1000,...st.score);
+  clear();st.phase="scores";save();drawTop();emitState();
+  const order=ranked(),top=order.slice(0,5),max=Math.max(1000,...T().map(t=>t.score));
   main.innerHTML=`<div class="wrap"><h2 class="big">Classement après ${st.r+1} manche${st.r?"s":""}</h2>
-  <div class="board">${order.map((i,k)=>`<div class="srow"><span class="pos">${k+1}</span><span>${esc(st.names[i])}</span><div class="bar"><div style="background:${COLORS[i]}" data-w="${st.score[i]/max*100}"></div></div><span class="pts">${st.score[i]}${lastPts[i]?`<span class="delta">+${lastPts[i]}</span>`:""}</span></div>`).join("")}</div>
+  <div class="board">${top.map((t,k)=>`<div class="srow"><span class="pos">${1+T().filter(x=>x.score>t.score).length}</span><span class="tn"></span><div class="bar"><div style="background:${col(t)}" data-w="${t.score/max*100}"></div></div><span class="pts">${t.score}${lastPts[t.id]?`<span class="delta">+${lastPts[t.id]}</span>`:""}</span></div>`).join("")}</div>
+  ${order.length>5?`<p class="hint" style="text-align:center">+ ${order.length-5} autre${order.length-5>1?"s":""} équipe${order.length-5>1?"s":""} : votre place s'affiche sur votre téléphone</p>`:""}
   <div class="ctrl" style="margin-top:20px"><button class="go pulse" id="go">${st.r===S.length-2?"Dernière manche : points doublés !":"Manche suivante"}</button></div></div>`;
+  main.querySelectorAll(".srow .tn").forEach((e,i)=>e.textContent=top[i].name);
   requestAnimationFrame(()=>requestAnimationFrame(()=>main.querySelectorAll("[data-w]").forEach(d=>d.style.width=d.dataset.w+"%")));
   next=()=>{st.r++;scene()};$("#go").onclick=()=>next();
 }
 function end(){
   clear();st.phase="end";save();drawTop();emitState();
-  const order=[...Array(st.n).keys()].sort((a,b)=>st.score[b]-st.score[a]);
-  const pod=[order[1],order[0],order[2]].filter(x=>x!==undefined),h={0:260,1:190,2:140};
-  const tie=st.n>1&&st.score[order[0]]===st.score[order[1]];
-  main.innerHTML=`<div class="wrap"><h2 class="big">${tie?"Égalité au sommet !":`Bravo ${esc(st.names[order[0]])} !`}</h2>
-  <div class="pod">${pod.map(i=>{const r=order.indexOf(i);return `<div class="step"><div class="nmx">${esc(st.names[i])}<br>${st.score[i]} pts</div><div class="blk" style="height:${h[r]}px;background:${COLORS[i]};animation-delay:${(2-r)*.25}s">${r+1}</div></div>`}).join("")}</div>
+  const order=ranked(),pod=[order[1],order[0],order[2]].filter(Boolean),h=[260,190,140];
+  const tie=order.length>1&&order[0].score===order[1].score;
+  main.innerHTML=`<div class="wrap"><h2 class="big" id="wt"></h2>
+  <div class="pod">${pod.map(t=>{const r=order.indexOf(t);return `<div class="step"><div class="nmx"><span class="tn"></span><br>${t.score} pts</div><div class="blk" style="height:${h[r]}px;background:${col(t)};animation-delay:${(2-r)*.25}s">${r+1}</div></div>`}).join("")}</div>
   <p class="lead" style="text-align:center;margin:10px auto 0">Vous venez d'apprendre en équipe, de vous tromper, de corriger et de recommencer. C'est exactement ce qu'on attend d'une entreprise apprenante.</p>
   <div class="ctrl" style="margin-top:18px"><button id="again">Nouvelle partie</button></div></div>`;
-  $("#again").onclick=()=>{try{localStorage.removeItem("ea-jeu2")}catch(e){}saved=null;lobby()};
+  $("#wt").textContent=!order.length?"Fin de la partie":tie?"Égalité au sommet !":`Bravo ${order[0].name} !`;
+  main.querySelectorAll(".step .tn").forEach((e,i)=>e.textContent=pod[i].name);
+  $("#again").onclick=()=>{try{localStorage.removeItem("ea-jeu3")}catch(e){}saved=null;st={phase:"lobby",teams:[],r:0,g:"",ban:[]};lobby()};
   next=()=>{};sfx.fan();later(()=>sfx.clap(4),300);confetti();
 }
 
 addEventListener("keydown",e=>{
-  if(e.target.tagName==="INPUT"){if(e.key==="Enter")next();return}
+  if(e.target.tagName==="INPUT")return;
   if(e.key===" "||e.key==="Enter"||e.key==="ArrowRight"){e.preventDefault();next()}
-  else if(/^[1-4]$/.test(e.key))toggle(+e.key-1);
   else if(e.key.toLowerCase()==="r"&&st.phase==="scene")scene();
   else if(e.key.toLowerCase()==="m"){muted=!muted;if(muted){stopMusic();stopClips()}drawTop()}
   else if(e.key.toLowerCase()==="f"){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(err){}}
@@ -508,57 +547,62 @@ lobby();
 /* =================== TÉLÉPHONE D'ÉQUIPE =================== */
 function phone(){
   document.body.classList.add("ph");
-  let room=null,hs=null,team=null,key="",sentR=-1,sentC=-1,myG=null,leftAt=0,leftVal=-1,tk=null;
-  try{const v=localStorage.getItem("ea-team");if(v!==null&&/^[0-3]$/.test(v))team=+v}catch(e){}
+  let room=null,hs=null,me=null,key="",sentR=-1,sentC=-1,myG=null,leftAt=0,leftVal=-1,tk=null,hb=null;
+  try{const v=JSON.parse(localStorage.getItem("ea-me")||"null");if(v&&/^[a-z0-9]{4,20}$/.test(v.id)&&typeof v.name==="string")me={id:v.id,name:v.name.slice(0,24)}}catch(e){}
   const screen=(h,p,extra="")=>`<div class="pv"><div class="pbody">${extra}<h1>${h}</h1>${p?`<p>${p}</p>`:""}</div></div>`;
   main.innerHTML=screen("Connexion…","On rejoint la partie.",`<div class="dots"><i></i><i></i><i></i></div>`);
-  const clean=d=>{if(!d||typeof d!=="object")return null;const n=Math.min(4,Math.max(0,d.n|0));
-    return{g:String(d.g||""),ph:String(d.ph||""),r:d.r|0,total:d.total|0,n,names:(Array.isArray(d.names)?d.names:[]).slice(0,n).map(x=>String(x).slice(0,30)),
-      sc:(Array.isArray(d.sc)?d.sc:[]).slice(0,n).map(x=>+x||0),k:d.k==="vf"?"vf":"qcm",q:String(d.q||"").slice(0,300),o:(Array.isArray(d.o)?d.o:[]).slice(0,4).map(x=>String(x).slice(0,80)),
-      ok:Number.isInteger(d.ok)?d.ok:-1,left:+d.left,aw:(Array.isArray(d.aw)?d.aw:[]).map(x=>+x||0),t:String(d.t||"").slice(0,80),x2:!!d.x2}};
+  const clean=d=>{if(!d||typeof d!=="object")return null;
+    return{g:String(d.g||""),ph:String(d.ph||""),r:d.r|0,total:d.total|0,k:d.k==="vf"?"vf":"qcm",q:String(d.q||"").slice(0,300),o:(Array.isArray(d.o)?d.o:[]).slice(0,4).map(x=>String(x).slice(0,80)),
+      ok:Number.isInteger(d.ok)?d.ok:-1,left:+d.left,t:String(d.t||"").slice(0,80),x2:!!d.x2,
+      teams:(Array.isArray(d.teams)?d.teams:[]).slice(0,32).map(t=>({id:String(t&&t.id||""),c:(t&&t.c|0)||0,sc:+(t&&t.sc)||0,aw:+(t&&t.aw)||0}))}};
+  const pres=extra=>{if(room&&me)room.presence({tid:me.id,tname:me.name,g:hs?hs.g:null,ans:null,...extra}).catch(()=>{})};
   getRoom().then(r=>{room=r;
     if(!r){main.innerHTML=screen("Impossible de rejoindre","Vérifiez la connexion internet du téléphone, puis rechargez la page.");return}
     r.on("state",m=>{if(m.sameTab)return;const d=clean(m.data);if(!d)return;hs=d;
       if(hs.g!==myG){myG=hs.g;sentR=-1}
       if(hs.ph==="open"&&hs.left>=0){leftVal=hs.left;leftAt=Date.now()}
       render()},()=>{});
-    if(team!==null)r.presence({team,g:null,ans:null}).catch(()=>{});
+    pres();render();
     setTimeout(()=>{if(!hs)render()},3500);
   });
-  function choose(i){team=i;try{localStorage.setItem("ea-team",String(i))}catch(e){}
-    if(room)room.presence({team:i,g:hs?hs.g:null,ans:null}).catch(()=>{});key="";render()}
+  function create(name){const n=String(name).replace(/[\u0000-\u001f\u007f<>]/g,"").replace(/\s+/g," ").trim().slice(0,24);if(!n)return;
+    me={id:"t"+Math.random().toString(36).slice(2,11),name:n};try{localStorage.setItem("ea-me",JSON.stringify(me))}catch(e){}
+    pres();key="";render()}
   function answer(i){if(!hs||hs.ph!=="open"||sentR===hs.r)return;sentR=hs.r;sentC=i;
-    if(room)room.presence({team,g:hs.g,ans:{r:hs.r,c:i}}).catch(()=>{});
-    try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}key="";render()}
-  function rank(){const o=[...Array(hs.n).keys()].sort((a,b)=>hs.sc[b]-hs.sc[a]);return o.indexOf(team)+1}
+    pres({ans:{r:hs.r,c:i}});try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}key="";render()}
   function render(){
-    if(!hs){key="";main.innerHTML=screen("En attente de l'écran","L'écran de la classe n'est pas encore ouvert. Restez sur cette page.",`<div class="dots"><i></i><i></i><i></i></div>`);return}
-    if(team===null||team>=hs.n){
-      const k="choose"+hs.names.join("|");if(k===key)return;key=k;
-      main.innerHTML=`<div class="pv"><div class="pbody"><h1>Choisissez votre équipe</h1><div class="tchoice">${hs.names.map((n,i)=>`<button data-c="${i}" style="background:${COLORS[i]}"></button>`).join("")}</div></div></div>`;
-      main.querySelectorAll("[data-c]").forEach(b=>{b.textContent=hs.names[+b.dataset.c];b.onclick=()=>choose(+b.dataset.c)});return}
-    const k=[hs.g,hs.ph,hs.r,team,sentR===hs.r,hs.names[team],hs.sc[team],hs.aw.join(),hs.q].join("|");
+    if(!room)return;
+    if(!me){if(key==="create")return;key="create";
+      main.innerHTML=`<div class="pv"><div class="pbody"><h1>Créez votre équipe</h1><p>Un seul téléphone par binôme. Choisissez un nom (il s'affichera sur le grand écran).</p>
+      <form class="tform" id="tform"><input id="tname" maxlength="24" placeholder="Ex. : Les Curieux" aria-label="Nom de l'équipe" autocomplete="off"><button class="go">Rejoindre la partie</button></form></div></div>`;
+      $("#tform").onsubmit=e=>{e.preventDefault();create($("#tname").value)};return}
+    if(!hs){if(key==="wait")return;key="wait";main.innerHTML=screen("En attente de l'écran","L'écran de la classe n'est pas encore ouvert. Restez sur cette page.",`<div class="dots"><i></i><i></i><i></i></div>`);return}
+    const my=hs.teams.find(t=>t.id===me.id);
+    if(!my){if(key!=="pending"){key="pending";main.innerHTML=screen("Inscription…","Votre équipe apparaît sur le grand écran dans un instant.",`<div class="dots"><i></i><i></i><i></i></div>`)}
+      clearTimeout(hb);hb=setTimeout(()=>pres(),2000);return}
+    const rank=1+hs.teams.filter(t=>t.sc>my.sc).length,n=hs.teams.length,c=PAL[my.c%PAL.length];
+    const k=[hs.g,hs.ph,hs.r,sentR===hs.r,my.sc,my.aw,hs.q,rank,n].join("|");
     if(k===key){tickTimer();return}key=k;
-    const head=`<div class="phd" style="background:${COLORS[team]}"><b></b><span>${hs.sc[team]} pts</span><button id="chg">Changer</button></div>`;
+    const head=`<div class="phd" style="background:${c}"><b></b><span>${my.sc} pts</span><button id="chg">Changer</button></div>`;
     let body="";
-    if(hs.ph==="lobby")body=`<div class="pbody"><div class="big-ic" style="background:${COLORS[team]}">${team+1}</div><h1>Vous êtes prêts !</h1><p>La partie va commencer. Gardez les yeux sur le grand écran.</p></div>`;
+    if(hs.ph==="lobby")body=`<div class="pbody"><div class="big-ic" style="background:${c}">✓</div><h1>Vous êtes inscrits !</h1><p>La partie va commencer. Gardez les yeux sur le grand écran.</p></div>`;
     else if(hs.ph==="scene")body=`<div class="pbody"><div class="dots"><i></i><i></i><i></i></div><h1>Regardez l'écran</h1><p id="ptx"></p></div>`;
-    else if(hs.ph==="question")body=`<div class="pbody"><h1 id="ptx"></h1><p>Le chrono va démarrer : préparez-vous à répondre.</p></div>`;
+    else if(hs.ph==="question")body=`<div class="pbody"><h1 id="ptx"></h1><p>Le chrono va démarrer : discutez à deux et préparez-vous.</p></div>`;
     else if(hs.ph==="open"){
       if(sentR===hs.r)body=`<div class="pbody"><div class="big-ic c${sentC}" style="width:120px;height:120px">${shp(sentC)}</div><h1>Réponse envoyée</h1><p>Attendez la révélation sur le grand écran.</p></div>`;
       else body=`<div class="ptimer" id="ptm"></div><div class="pgrid ${hs.o.length===2?"two":""}">${hs.o.map((t,i)=>`<button class="pbtn c${i}" data-a="${i}">${shp(i)}<span></span></button>`).join("")}</div>`;
     }
-    else if(hs.ph==="reveal"){const pts=hs.aw[team]||0,good=pts>0;
-      body=`<div class="pbody"><div class="big-ic" style="background:${good?"var(--ok)":"var(--bad)"}">${good?"✓":"✗"}</div><h1>${good?`Bonne réponse ! +${pts}`:"Raté…"}</h1><p id="ptx"></p></div>`}
-    else if(hs.ph==="scores")body=`<div class="pbody"><div class="big-ic" style="background:${COLORS[team]}">${rank()}</div><h1>${rank()===1?"Vous êtes en tête !":`Vous êtes ${rank()}e`}</h1><p>${hs.sc[team]} points. Prochaine manche dans un instant.</p></div>`;
-    else if(hs.ph==="end")body=`<div class="pbody"><div class="big-ic" style="background:${rank()===1?"var(--gold)":COLORS[team]};color:#111">${rank()}</div><h1>${rank()===1?"Victoire !":`${rank()}e place`}</h1><p>${hs.sc[team]} points au total. Merci d'avoir joué !</p></div>`;
+    else if(hs.ph==="reveal"){const good=my.aw>0;
+      body=`<div class="pbody"><div class="big-ic" style="background:${good?"var(--ok)":"var(--bad)"}">${good?"✓":"✗"}</div><h1>${good?`Bonne réponse ! +${my.aw}`:"Raté…"}</h1><p id="ptx"></p></div>`}
+    else if(hs.ph==="scores")body=`<div class="pbody"><div class="big-ic" style="background:${c}">${rank}</div><h1>${rank===1?"Vous êtes en tête !":`Vous êtes ${rank}e sur ${n}`}</h1><p>${my.sc} points. Prochaine manche dans un instant.</p></div>`;
+    else if(hs.ph==="end")body=`<div class="pbody"><div class="big-ic" style="background:${rank===1?"var(--gold)":c};color:#111">${rank}</div><h1>${rank===1?"Victoire !":`${rank}e place sur ${n}`}</h1><p>${my.sc} points au total. Merci d'avoir joué !</p></div>`;
     else body=`<div class="pbody"><h1>Un instant…</h1></div>`;
     main.innerHTML=`<div class="pv">${head}${body}</div>`;
-    main.querySelector(".phd b").textContent=hs.names[team];
+    main.querySelector(".phd b").textContent=me.name;
     const tx=$("#ptx");
     if(tx){if(hs.ph==="scene")tx.textContent=hs.t?`Scène : ${hs.t}`:"";else if(hs.ph==="question")tx.textContent=hs.q;else if(hs.ph==="reveal")tx.textContent=hs.ok>=0&&hs.o[hs.ok]?`La bonne réponse : ${hs.o[hs.ok]}`:""}
     main.querySelectorAll("[data-a]").forEach(b=>{b.querySelector("span").textContent=hs.o[+b.dataset.a];b.onclick=()=>answer(+b.dataset.a)});
-    $("#chg").onclick=()=>{team=null;try{localStorage.removeItem("ea-team")}catch(e){}if(room)room.presence({team:null,ans:null}).catch(()=>{});key="";render()};
+    $("#chg").onclick=()=>{me=null;try{localStorage.removeItem("ea-me")}catch(e){}if(room)room.presence({tid:null,tname:null,ans:null}).catch(()=>{});key="";render()};
     clearInterval(tk);if(hs.ph==="open"&&sentR!==hs.r){tickTimer();tk=setInterval(tickTimer,250)}
   }
   function tickTimer(){const e=$("#ptm");if(!e)return;const l=Math.max(0,Math.ceil(leftVal-(Date.now()-leftAt)/1000));e.textContent=leftVal>=0?`${l} s`:""}

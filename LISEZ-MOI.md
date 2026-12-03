@@ -5,6 +5,8 @@ Les équipes scannent un QR code et jouent sur leur téléphone. **Aucun compte 
 - Téléphones des équipes : `https://ton-adresse/`
 - Écran projeté : `https://ton-adresse/ecran?cle=TA_CLE`
 
+Les élèves jouent en binômes : chaque binôme scanne le QR code et tape le nom de son équipe.
+
 La clé empêche un élève d'ouvrir l'écran et de piloter le jeu à ta place.
 
 ---

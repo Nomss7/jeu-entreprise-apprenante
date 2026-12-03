@@ -72,7 +72,9 @@ const server = http.createServer(async (req, res) => {
       const id = String(d.id || "").slice(0, 40);
       if (!id || typeof d.p !== "object" || d.p === null) throw new Error("bad");
       const v = presences.get(id) || { p: null, conn: 0, timer: null };
-      v.p = { team: Number.isInteger(d.p.team) ? d.p.team : null, g: typeof d.p.g === "string" ? d.p.g.slice(0, 20) : null,
+      const tid = typeof d.p.tid === "string" && /^[a-z0-9]{4,20}$/.test(d.p.tid) ? d.p.tid : null;
+      const tname = typeof d.p.tname === "string" ? d.p.tname.replace(/[\u0000-\u001f\u007f<>]/g, "").slice(0, 24) : null;
+      v.p = { tid, tname, g: typeof d.p.g === "string" ? d.p.g.slice(0, 20) : null,
               ans: d.p.ans && Number.isInteger(d.p.ans.r) && Number.isInteger(d.p.ans.c) ? { r: d.p.ans.r, c: d.p.ans.c } : null };
       presences.set(id, v); broadcastPeers();
       res.writeHead(204); res.end();
