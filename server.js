@@ -11,7 +11,7 @@ const path = require("path");
 const PORT = process.env.PORT || 3000;
 const HOST_KEY = process.env.HOST_KEY || "";
 const PUB = path.join(__dirname, "public");
-const TYPES = { ".html": "text/html; charset=utf-8", ".mp3": "audio/mpeg", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".webm": "video/webm", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".json": "application/json", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
 
 let lastState = null;            // dernier état publié par l'écran (texte JSON)
 const hosts = new Set();         // flux SSE des écrans
@@ -87,10 +87,25 @@ const server = http.createServer(async (req, res) => {
   let file = (p === "/" || p === "/ecran" || p === "/ecran/") ? "index.html" : decodeURIComponent(p).replace(/^\/+/, "");
   const full = path.normalize(path.join(PUB, file));
   if (!full.startsWith(PUB + path.sep)) { res.writeHead(403); return res.end(); }
-  fs.readFile(full, (err, buf) => {
-    if (err) { res.writeHead(404); return res.end("Introuvable"); }
-    res.writeHead(200, { "Content-Type": TYPES[path.extname(full)] || "application/octet-stream", "Cache-Control": file === "index.html" ? "no-cache" : "public, max-age=86400" });
-    res.end(req.method === "HEAD" ? undefined : buf);
+  fs.stat(full, (err, stat) => {
+    if (err || !stat.isFile()) { res.writeHead(404); return res.end("Introuvable"); }
+    const type = TYPES[path.extname(full)] || "application/octet-stream";
+    const cache = file === "index.html" ? "no-cache" : "public, max-age=86400";
+    const range = req.headers.range;
+    const m = range && /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (m && (m[1] !== "" || m[2] !== "")) {
+      let start = m[1] === "" ? stat.size - Number(m[2]) : Number(m[1]);
+      let end = m[1] === "" || m[2] === "" ? stat.size - 1 : Number(m[2]);
+      if (start < 0) start = 0;
+      if (end >= stat.size) end = stat.size - 1;
+      if (start > end || start >= stat.size) { res.writeHead(416, { "Content-Range": `bytes */${stat.size}` }); return res.end(); }
+      res.writeHead(206, { "Content-Type": type, "Content-Length": end - start + 1, "Content-Range": `bytes ${start}-${end}/${stat.size}`, "Accept-Ranges": "bytes", "Cache-Control": cache });
+      if (req.method === "HEAD") return res.end();
+      return fs.createReadStream(full, { start, end }).pipe(res);
+    }
+    res.writeHead(200, { "Content-Type": type, "Content-Length": stat.size, "Accept-Ranges": "bytes", "Cache-Control": cache });
+    if (req.method === "HEAD") return res.end();
+    fs.createReadStream(full).pipe(res);
   });
 });
 

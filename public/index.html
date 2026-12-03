@@ -434,7 +434,9 @@ function scene(){
   const done=()=>{const b=$("#toq");if(b)b.classList.add("pulse")};
   if(s.video){
     const v=$("#vid");v.muted=muted;v.onended=done;
-    const go=()=>v.play().catch(()=>{const p=document.createElement("button");p.className="go playbtn";p.textContent="▶ Lancer la vidéo";p.onclick=()=>{p.remove();v.play().catch(()=>{})};$("#stage").appendChild(p)});
+    const btn=()=>{if($(".playbtn")||!v.paused)return;const p=document.createElement("button");p.className="go playbtn";p.textContent="▶ Lancer la vidéo";p.onclick=()=>{p.remove();v.load();v.play().catch(()=>btn())};$("#stage").appendChild(p)};
+    v.onerror=btn;
+    const go=()=>{v.play().catch(btn);later(()=>{if(v.paused||v.readyState<2)btn()},3000)};
     later(go,500);return;
   }
   sfx.swoosh();
